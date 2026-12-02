@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model ProductCategory {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String   @default("")
+  sizes       String[]
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("product_categories")
+}
+
+model Product {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug        String   @unique
+  name        String
+  category    String
+  description String   @default("")
+  price       Int
+  imageUrl    String   @map("image_url")
+  imageUrls   String[] @default([]) @map("image_urls")
+  sizes       String[]
+  stock       Int      @default(0)
+  sizeStocks  Json     @default("{}") @map("size_stocks") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviews     ProductReview[]
+  reactions   ProductReaction[]
+
+  @@map("products")
+}
+
+model ProductReview {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  name      String   @db.VarChar(60)
+  rating    Int      @db.SmallInt
+  comment   String   @db.VarChar(1000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt(sort: Desc)], map: "product_reviews_product_id_created_at_idx")
+  @@map("product_reviews")
+}
+
+model ProductReaction {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  visitorId String   @map("visitor_id") @db.Uuid
+  reaction  String   @db.VarChar(8)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, visitorId], map: "product_reactions_product_id_visitor_id_key")
+  @@index([productId, reaction], map: "product_reactions_product_id_reaction_idx")
+  @@map("product_reactions")
+}
+
+model StorefrontContent {
+  id                 String   @id @default("storefront")
+  brandName          String   @map("brand_name")
+  brandLogoUrl       String   @default("") @map("brand_logo_url")
+  contactPhone       String   @default("") @map("contact_phone")
+  storeAddress       String   @default("") @map("store_address")
+  storeMapUrl        String   @default("") @map("store_map_url")
+  metaTitle          String   @map("meta_title")
+  metaDescription    String   @map("meta_description")
+  shopLabel          String   @map("shop_label")
+  aboutLabel         String   @map("about_label")
+  bagLabel           String   @map("bag_label")
+  heroEyebrow        String   @map("hero_eyebrow")
+  heroTitlePrimary   String   @map("hero_title_primary")
+  heroTitleSecondary String   @map("hero_title_secondary")
+  heroDescription    String   @map("hero_description")
+  heroCtaLabel       String   @map("hero_cta_label")
+  heroImageUrl       String   @map("hero_image_url")
+  heroImageAlt       String   @map("hero_image_alt")
+  heroBadge          String   @map("hero_badge")
+  benefitOne         String   @map("benefit_one")
+  benefitTwo         String   @map("benefit_two")
+  benefitThree       String   @map("benefit_three")
+  collectionEyebrow  String   @map("collection_eyebrow")
+  collectionTitle    String   @map("collection_title")
+  aboutEyebrow       String   @map("about_eyebrow")
+  aboutTitle         String   @map("about_title")
+  aboutDescription   String   @map("about_description")
+  footerTagline      String   @map("footer_tagline")
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("storefront_content")
+}
+
+model Order {
+  id            String   @id
+  amount        Int
+  currency      String   @default("INR")
+  status        String
+  paymentId     String?  @unique @map("payment_id")
+  customerName  String   @map("customer_name")
+  customerEmail String   @map("customer_email")
+  customerPhone String   @map("customer_phone")
+  address       String
+  city          String
+  state         String
+  pincode       String
+  items         Json     @db.JsonB
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt(sort: Desc)], map: "orders_status_created_at_idx")
+  @@map("orders")
+}

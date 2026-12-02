@@ -1,0 +1,9 @@
+.next/
+node_modules/
+.env*
+!.env.example
+*.tsbuildinfo
+.vercel/
+
+/src/generated/prisma
+.env
