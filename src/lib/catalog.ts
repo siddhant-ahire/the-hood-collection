@@ -49,8 +49,8 @@ export async function getProductListing({
           OR p.category ILIKE ${pattern}
           OR p.description ILIKE ${pattern}
         )
-      GROUP BY p.id, p.created_at
-      ORDER BY COUNT(r.id) DESC, p.created_at ASC
+      GROUP BY p.id, p.created_at, p.display_order
+      ORDER BY COUNT(r.id) DESC, p.display_order ASC, p.created_at ASC
       LIMIT ${PAGE_SIZE} OFFSET ${offset}
     `;
     const [count, rankedResult] = await Promise.all([
@@ -72,10 +72,10 @@ export async function getProductListing({
     });
   } else {
     const orderBy = sort === "price-low"
-      ? [{ price: "asc" as const }, { createdAt: "asc" as const }]
+      ? [{ price: "asc" as const }, { displayOrder: "asc" as const }, { createdAt: "asc" as const }]
       : sort === "price-high"
-        ? [{ price: "desc" as const }, { createdAt: "asc" as const }]
-        : [{ createdAt: "asc" as const }];
+        ? [{ price: "desc" as const }, { displayOrder: "asc" as const }, { createdAt: "asc" as const }]
+        : [{ displayOrder: "asc" as const }, { createdAt: "asc" as const }];
     const [count, pageProductsResult] = await Promise.all([
       prisma.product.count({ where }),
       prisma.product.findMany({ where, orderBy, skip: requestedOffset, take: PAGE_SIZE }),

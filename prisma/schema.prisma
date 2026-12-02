@@ -30,6 +30,7 @@ model Product {
   sizes       String[]
   stock       Int      @default(0)
   sizeStocks  Json     @default("{}") @map("size_stocks") @db.JsonB
+  displayOrder Int     @default(0) @map("display_order")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   reviews     ProductReview[]
   reactions   ProductReaction[]

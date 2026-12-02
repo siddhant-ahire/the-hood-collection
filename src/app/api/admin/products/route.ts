@@ -7,7 +7,9 @@ import { getPrisma } from "@/lib/prisma";
 export async function GET() {
   if (!await isAdminAuthenticated()) return NextResponse.json({ error: "Not authorized." }, { status: 401 });
   try {
-    const products = await getPrisma().product.findMany({ orderBy: { createdAt: "desc" } });
+    const products = await getPrisma().product.findMany({
+      orderBy: [{ displayOrder: "asc" }, { createdAt: "asc" }],
+    });
     return NextResponse.json({ products: products.map(toProduct) });
   } catch (error) {
     console.error("Admin product list failed:", error);
@@ -39,8 +41,13 @@ export async function POST(request: Request) {
       suffix += 1;
     }
 
+    const lastOrderedProduct = await prisma.product.findFirst({
+      orderBy: [{ displayOrder: "desc" }, { createdAt: "desc" }],
+      select: { displayOrder: true },
+    });
     const product = await prisma.product.create({
       data: {
+        displayOrder: (lastOrderedProduct?.displayOrder ?? -1) + 1,
         slug,
         name: parsed.value.name,
         category: parsed.value.category,

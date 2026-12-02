@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { shouldOptimizeImage } from "@/lib/image-utils";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CustomDropdown } from "@/components/custom-dropdown";
 import type { Product, ProductCategory } from "@/lib/types";
 import { formatPrice } from "@/lib/types";
@@ -27,6 +27,16 @@ const EMPTY_FORM: ProductForm = {
 
 const FIELD_CLASS = "mt-2 h-11 w-full border border-line bg-white px-3 text-sm";
 
+function moveProduct(products: Product[], sourceId: string, targetId: string): Product[] | null {
+  const sourceIndex = products.findIndex((product) => product.id === sourceId);
+  const targetIndex = products.findIndex((product) => product.id === targetId);
+  if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return null;
+  const reordered = [...products];
+  const [product] = reordered.splice(sourceIndex, 1);
+  reordered.splice(targetIndex, 0, product);
+  return reordered;
+}
+
 export function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -36,7 +46,13 @@ export function AdminProducts() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState("");
+  const [orderMessage, setOrderMessage] = useState("");
   const [uploading, setUploading] = useState(false);
+  const dragSourceId = useRef<string | null>(null);
 
   const loadProducts = useCallback(async () => {
     setError("");
@@ -185,6 +201,39 @@ export function AdminProducts() {
     }));
   }
 
+  async function saveProductOrder(nextProducts: Product[], previousProducts: Product[]) {
+    setProducts(nextProducts);
+    setOrderError("");
+    setOrderMessage("");
+    setSavingOrder(true);
+    try {
+      const response = await fetch("/api/admin/products/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productIds: nextProducts.map((product) => product.id) }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save product order.");
+      setOrderMessage("Storefront order saved.");
+    } catch (saveError) {
+      setProducts(previousProducts);
+      setOrderError(saveError instanceof Error ? saveError.message : "Could not save product order.");
+    } finally {
+      setSavingOrder(false);
+    }
+  }
+
+  function moveProductBy(productId: string, direction: -1 | 1) {
+    if (savingOrder) return;
+    const sourceIndex = products.findIndex((product) => product.id === productId);
+    const targetIndex = sourceIndex + direction;
+    if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= products.length) return;
+    const nextProducts = [...products];
+    const [product] = nextProducts.splice(sourceIndex, 1);
+    nextProducts.splice(targetIndex, 0, product);
+    void saveProductOrder(nextProducts, products);
+  }
+
   async function deleteProduct(product: Product) {
     if (!window.confirm(`Delete "${product.name}"?`)) return;
     setError("");
@@ -304,16 +353,64 @@ export function AdminProducts() {
       <div>
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-xl tracking-tightest">Catalogue <span className="text-sm text-muted">({products.length})</span></h2>
-          <button type="button" onClick={() => void loadProducts()} className="border border-line px-4 py-3 text-[10px] uppercase tracking-[0.12em]">Refresh</button>
+          <button type="button" disabled={savingOrder} onClick={() => void loadProducts()} className="border border-line px-4 py-3 text-[10px] uppercase tracking-[0.12em] disabled:opacity-50">Refresh</button>
         </div>
+        <p className="mt-2 text-[10px] text-muted">Drag products to change their storefront order, or use the arrow controls.</p>
+        {orderError && <p role="alert" className="mt-3 text-sm text-red-700">{orderError}</p>}
+        {orderMessage && <p role="status" className="mt-3 text-sm text-green-800">{orderMessage}</p>}
+        {savingOrder && <p role="status" className="mt-3 text-xs text-muted">Saving product order…</p>}
         {loading ? (
           <div className="mt-5 h-48 animate-pulse bg-line" />
         ) : products.length === 0 ? (
           <p className="mt-5 border-y border-line py-12 text-center text-sm text-muted">No products yet. Add your first product using the form.</p>
         ) : (
           <ul className="mt-5 divide-y divide-line border-y border-line">
-            {products.map((product) => (
-              <li key={product.id} className="flex gap-4 py-4">
+            {products.map((product, index) => (
+              <li
+                key={product.id}
+                onDragOver={(event) => {
+                  if (dragSourceId.current && !savingOrder) event.preventDefault();
+                }}
+                onDragEnter={() => {
+                  if (dragSourceId.current && dragSourceId.current !== product.id) setDropTargetId(product.id);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const sourceId = dragSourceId.current;
+                  dragSourceId.current = null;
+                  setDraggingId(null);
+                  setDropTargetId(null);
+                  if (!sourceId || savingOrder) return;
+                  const nextProducts = moveProduct(products, sourceId, product.id);
+                  if (nextProducts) void saveProductOrder(nextProducts, products);
+                }}
+                className={`flex gap-4 py-4 ${draggingId === product.id ? "opacity-45" : ""} ${dropTargetId === product.id ? "bg-neutral-50" : ""}`}
+              >
+                <div className="flex shrink-0 flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    draggable={!savingOrder}
+                    onDragStart={(event) => {
+                      dragSourceId.current = product.id;
+                      setDraggingId(product.id);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", product.id);
+                    }}
+                    onDragEnd={() => {
+                      dragSourceId.current = null;
+                      setDraggingId(null);
+                      setDropTargetId(null);
+                    }}
+                    disabled={savingOrder}
+                    aria-label={`Drag ${product.name} to reorder`}
+                    title="Drag to reorder"
+                    className="cursor-grab px-2 py-1 text-sm text-muted active:cursor-grabbing disabled:cursor-not-allowed"
+                  >
+                    ↕
+                  </button>
+                  <button type="button" onClick={() => moveProductBy(product.id, -1)} disabled={savingOrder || index === 0} aria-label={`Move ${product.name} up`} className="px-2 text-xs text-muted hover:text-ink disabled:opacity-30">↑</button>
+                  <button type="button" onClick={() => moveProductBy(product.id, 1)} disabled={savingOrder || index === products.length - 1} aria-label={`Move ${product.name} down`} className="px-2 text-xs text-muted hover:text-ink disabled:opacity-30">↓</button>
+                </div>
                 <div className="relative h-24 w-20 shrink-0 overflow-hidden bg-[#eae9e3]">
                   <Image src={product.image_url} alt={product.name} fill unoptimized={!shouldOptimizeImage(product.image_url)} sizes="80px" className="object-cover" />
                 </div>
