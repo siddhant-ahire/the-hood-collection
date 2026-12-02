@@ -49,7 +49,7 @@ export function SiteHeader({ content }: { content: StorefrontContent }) {
             {items.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
                 <p className="text-2xl tracking-tightest">Your wishlist is empty.</p>
-                <Link href="/#shop" onClick={closeWishlist} className="mt-5 border-b border-ink pb-1 text-xs uppercase tracking-[0.12em]">{content.shopLabel}</Link>
+                <Link href="/" onClick={closeWishlist} className="mt-5 border-b border-ink pb-1 text-xs uppercase tracking-[0.12em]">Explore more</Link>
               </div>
             ) : (
               <div className="flex-1 overflow-y-auto px-6">
